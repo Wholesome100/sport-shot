@@ -43,6 +43,7 @@ impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.add_input_context::<PlayerChar>();
         app.add_observer(player_move);
+        app.add_observer(player_rotate);
         app.add_systems(Update, move_player_camera);
     }
 }
@@ -50,6 +51,10 @@ impl Plugin for PlayerPlugin {
 #[derive(InputAction)]
 #[action_output(Vec3)]
 struct Move;
+
+#[derive(InputAction)]
+#[action_output(Vec2)]
+struct Rotate;
 
 pub fn player_init() -> impl Scene {
     const PLAYER_SHAPE: Capsule3d = Capsule3d::new(0.5, 1.0);
@@ -103,7 +108,25 @@ pub fn player_init() -> impl Scene {
             Bindings[
                 {preset::cardinal::wasd_keys()}
             ]
+            --
+            Action<Rotate>::new()
+            Bindings[
+                Binding::mouse_motion()
+            ]
         ]
+    }
+}
+
+fn player_rotate(
+    moving: On<Fire<Rotate>>,
+    mut players: Query<&mut AngularVelocity, With<PlayerChar>>,
+    time: Res<Time>,
+) {
+    // dbg!(moving.value);
+
+    let delta_secs = time.delta_secs();
+    for mut angular_velocity in &mut players {
+        angular_velocity.y += delta_secs * moving.value[0];
     }
 }
 
