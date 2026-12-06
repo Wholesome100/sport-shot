@@ -93,12 +93,13 @@ pub fn player_init() -> impl Scene {
                 ..default()
             })
             RenderLayers::layer(VIEW_MODEL_RENDER_LAYER)
-            --
-            Mesh3d(asset_value(Cuboid::new(0.1, 0.1, 0.5)))
-            MeshMaterial3d::<StandardMaterial>(asset_value(Color::from(tailwind::TEAL_200)))
-            Transform::from_xyz(0.2, -0.1, -0.25)
-            RenderLayers::layer(VIEW_MODEL_RENDER_LAYER)
-            NotShadowCaster
+            Children[
+                Mesh3d(asset_value(Cuboid::new(0.1, 0.1, 0.5)))
+                MeshMaterial3d::<StandardMaterial>(asset_value(Color::from(tailwind::TEAL_200)))
+                Transform::from_xyz(0.2, -0.1, -0.25)
+                RenderLayers::layer(VIEW_MODEL_RENDER_LAYER)
+                NotShadowCaster
+            ]
         ]
         PlayerChar
         Actions<PlayerChar> [
@@ -119,15 +120,26 @@ pub fn player_init() -> impl Scene {
 
 fn player_rotate(
     moving: On<Fire<Rotate>>,
-    mut players: Query<&mut AngularVelocity, With<PlayerChar>>,
+    // We can get the cameras by querying for entities that have a ChildOf
+    // i.e. Camera Entities that are a child of some other entity
+    mut cameras: Query<(&mut Transform, &ChildOf), With<Camera>>,
+    // We can also pull Children component off the PlayerChar, and iterate through that
+    mut parent: Single<&Children, With<PlayerChar>>,
     time: Res<Time>,
 ) {
-    // dbg!(moving.value);
-
-    let delta_secs = time.delta_secs();
-    for mut angular_velocity in &mut players {
-        angular_velocity.y += delta_secs * moving.value[0];
+    // Experimenting with pulling from Children list
+    let child_list = parent.into_inner();
+    dbg!(child_list);
+    for child in child_list{
+        let child_transform =
     }
+
+    // let delta_secs = time.delta_secs();
+    // for (mut ct, cp) in &mut cameras {
+    //     dbg!(&ct);
+    //     // We can rotate the camera from this query
+    //     ct.rotate_y(delta_secs * moving.value[0]);
+    // }
 }
 
 fn player_move(
