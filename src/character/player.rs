@@ -63,7 +63,7 @@ pub fn player_init() -> impl Scene {
         Mesh3d(asset_value(PLAYER_SHAPE))
         RigidBody::Dynamic
         Collider::from(PLAYER_SHAPE)
-        LockedAxes::from_bits(0b010_101)
+        LockedAxes::ROTATION_LOCKED
         Transform::from_xyz(0.0, 0.5, 0.0)
         Friction::ZERO.with_combine_rule(CoefficientCombine::Min)
         Restitution::ZERO.with_combine_rule(CoefficientCombine::Min)
@@ -160,9 +160,11 @@ fn player_move(
         // Once the velocity is greater than the moving value it flies off
         // This works, the issue now is stopping it from flying off
         // The issue was that I was using the positional data in velocity, so the further cuber went, the faster
-        linear_velocity.x += delta_secs * moving.value.x;
-        dbg!(&linear_velocity, cuber.x, delta_secs, moving.value.x);
-        linear_velocity.z -= delta_secs * moving.value.z;
+        // linear_velocity.x += delta_secs * moving.value.x;
+        // dbg!(&linear_velocity, cuber.x, delta_secs, moving.value.x);
+        // linear_velocity.z -= delta_secs * moving.value.z;
+        //
+        linear_velocity.0 += delta_secs * moving.value.cross(Vec3::splat(-20.0));
     }
     //
     // let mut cuber = players.get_mut(moving.context).unwrap();
