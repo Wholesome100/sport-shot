@@ -111,6 +111,7 @@ pub fn player_init() -> impl Scene {
             ]
             --
             Action<Rotate>::new()
+            ~Negate::x()
             Bindings[
                 Binding::mouse_motion()
             ]
@@ -125,21 +126,25 @@ fn player_rotate(
     mut cameras: Query<(&mut Transform, &ChildOf), With<Camera>>,
     // We can also pull Children component off the PlayerChar, and iterate through that
     mut parent: Single<&Children, With<PlayerChar>>,
+    // NOTE: Queries can be used later but if they try to get something already queried like a transform, that is a panic!
+    // The query below will cause a panic becuase we already queried for transforms in the camera!
+    //trans_query: Query<&Transform>,
     time: Res<Time>,
 ) {
     // Experimenting with pulling from Children list
-    let child_list = parent.into_inner();
-    dbg!(child_list);
-    for child in child_list{
-        let child_transform =
-    }
-
-    // let delta_secs = time.delta_secs();
-    // for (mut ct, cp) in &mut cameras {
-    //     dbg!(&ct);
-    //     // We can rotate the camera from this query
-    //     ct.rotate_y(delta_secs * moving.value[0]);
+    // let child_list = parent.into_inner();
+    // dbg!(child_list);
+    // for child in child_list {
+    //     let child_transform = trans_query.get(child.entity());
+    //     dbg!(child_transform);
     // }
+
+    let delta_secs = time.delta_secs();
+    for (mut ct, cp) in &mut cameras {
+        dbg!(&ct);
+        // We can rotate the camera from this query
+        ct.rotate_y(delta_secs * moving.value[0]);
+    }
 }
 
 fn player_move(
