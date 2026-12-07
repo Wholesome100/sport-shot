@@ -1,4 +1,7 @@
-use std::f32::consts::FRAC_PI_2;
+use std::{
+    f32::consts::{FRAC_PI_2, PI},
+    ops::Neg,
+};
 
 use avian3d::prelude::*;
 use bevy::{
@@ -141,7 +144,7 @@ fn player_rotate(
 
     let delta_secs = time.delta_secs();
     for (mut ct, cp) in &mut cameras {
-        dbg!(&ct);
+        //dbg!(&ct);
         // We can rotate the camera from this query
         ct.rotate_y(delta_secs * moving.value[0]);
     }
@@ -149,26 +152,25 @@ fn player_rotate(
 
 fn player_move(
     moving: On<Fire<Move>>,
-    mut players: Query<&mut LinearVelocity, With<PlayerChar>>,
+    mut player: Single<&mut LinearVelocity, With<PlayerChar>>,
+    camera: Single<(&mut Transform, &ChildOf), (With<Camera>, Without<WorldModelCamera>)>,
     time: Res<Time>,
 ) {
     let delta_secs = time.delta_secs();
-    let &cuber = players.get(moving.context).unwrap();
+    let (ct, cp) = camera.into_inner();
+    let cuv = ct.rotation.to_euler(EulerRot::XYZ);
 
-    for mut linear_velocity in &mut players {
-        // Because this is a kinematic body with no friction to stop it
-        // Once the velocity is greater than the moving value it flies off
-        // This works, the issue now is stopping it from flying off
-        // The issue was that I was using the positional data in velocity, so the further cuber went, the faster
-        // linear_velocity.x += delta_secs * moving.value.x;
-        // dbg!(&linear_velocity, cuber.x, delta_secs, moving.value.x);
-        // linear_velocity.z -= delta_secs * moving.value.z;
-        //
-        linear_velocity.0 += delta_secs * moving.value.cross(Vec3::splat(-20.0));
-    }
-    //
-    // let mut cuber = players.get_mut(moving.context).unwrap();
-    // cuber.translation = cuber.translation + moving.value;
+    let cul = ct.local_z();
+
+    // cos of NEG::Z is 1.0
+    // sin is 0.0
+    dbg!(cul);
+    //dbg!(&moving);
+
+    let mut linear_velocity = player.into_inner();
+
+    linear_velocity.x += delta_secs * moving.value.x * cul.x.max(cul.z);
+    linear_velocity.z += delta_secs * moving.value.z.neg() * cul.z;
 }
 
 fn move_player_camera(
