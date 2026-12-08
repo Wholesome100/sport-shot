@@ -107,7 +107,6 @@ pub fn player_init() -> impl Scene {
         PlayerChar
         Actions<PlayerChar> [
             Action<Move>::new()
-            ~Scale::splat(30.0)
             ~SwizzleAxis::XZY
             Bindings[
                 {preset::cardinal::wasd_keys()}
@@ -152,32 +151,35 @@ fn player_rotate(
 
 fn player_move(
     moving: On<Fire<Move>>,
-    mut player: Single<&mut LinearVelocity, With<PlayerChar>>,
+    player: Single<&mut LinearVelocity, With<PlayerChar>>,
     camera: Single<
         (&mut Transform, &GlobalTransform, &ChildOf),
         (With<Camera>, Without<WorldModelCamera>),
     >,
     time: Res<Time>,
 ) {
+    const LINEAR_SPEED: f32 = 30.0;
     let delta_secs = time.delta_secs();
-    let (ct, cgt, cp) = camera.into_inner();
-    let cuv = ct.rotation.to_euler(EulerRot::XYZ);
+    let (ct, cgt, _cp) = camera.into_inner();
 
-    let basis = cgt.forward();
-
-    let cul = ct.local_z();
-
-    // cos of NEG::Z is 1.0
-    // sin is 0.0
-    //dbg!(cul);
-    //dbg!(&moving);
+    let forward_basis = cgt.forward();
+    let strafe_basis = cgt.right();
 
     let mut linear_velocity = player.into_inner();
 
-    dbg!(basis.project_onto_normalized(ct.translation));
-    // linear_velocity.x += delta_secs * moving.value.x * cul.x.max(cul.z);
-    // linear_velocity.z += delta_secs * moving.value.z.neg() * cul.z;
-    linear_velocity.0 += basis.project_onto_normalized(ct.local_z().as_vec3());
+    let fcalc = delta_secs
+        * moving.value.z
+        * LINEAR_SPEED
+        * forward_basis.project_onto_normalized(ct.local_z().as_vec3());
+
+    let scalc = delta_secs
+        * moving.value.x
+        * LINEAR_SPEED
+        * strafe_basis.project_onto_normalized(ct.local_x().as_vec3());
+    //dbg!(vcalc);
+    dbg!(linear_velocity.0);
+
+    linear_velocity.0 += fcalc + scalc;
 }
 
 fn move_player_camera(
