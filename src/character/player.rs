@@ -153,24 +153,31 @@ fn player_rotate(
 fn player_move(
     moving: On<Fire<Move>>,
     mut player: Single<&mut LinearVelocity, With<PlayerChar>>,
-    camera: Single<(&mut Transform, &ChildOf), (With<Camera>, Without<WorldModelCamera>)>,
+    camera: Single<
+        (&mut Transform, &GlobalTransform, &ChildOf),
+        (With<Camera>, Without<WorldModelCamera>),
+    >,
     time: Res<Time>,
 ) {
     let delta_secs = time.delta_secs();
-    let (ct, cp) = camera.into_inner();
+    let (ct, cgt, cp) = camera.into_inner();
     let cuv = ct.rotation.to_euler(EulerRot::XYZ);
+
+    let basis = cgt.forward();
 
     let cul = ct.local_z();
 
     // cos of NEG::Z is 1.0
     // sin is 0.0
-    dbg!(cul);
+    //dbg!(cul);
     //dbg!(&moving);
 
     let mut linear_velocity = player.into_inner();
 
-    linear_velocity.x += delta_secs * moving.value.x * cul.x.max(cul.z);
-    linear_velocity.z += delta_secs * moving.value.z.neg() * cul.z;
+    dbg!(basis.project_onto_normalized(ct.translation));
+    // linear_velocity.x += delta_secs * moving.value.x * cul.x.max(cul.z);
+    // linear_velocity.z += delta_secs * moving.value.z.neg() * cul.z;
+    linear_velocity.0 += basis.project_onto_normalized(ct.local_z().as_vec3());
 }
 
 fn move_player_camera(
