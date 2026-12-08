@@ -158,28 +158,20 @@ fn player_move(
     >,
     time: Res<Time>,
 ) {
-    const LINEAR_SPEED: f32 = 30.0;
+    const SPEED_SCALE: f32 = 30.;
     let delta_secs = time.delta_secs();
-    let (ct, cgt, _cp) = camera.into_inner();
 
+    let (ct, cgt, _cp) = camera.into_inner();
     let forward_basis = cgt.forward();
     let strafe_basis = cgt.right();
 
     let mut linear_velocity = player.into_inner();
 
-    let fcalc = delta_secs
-        * moving.value.z
-        * LINEAR_SPEED
-        * forward_basis.project_onto_normalized(ct.local_z().as_vec3());
+    let fcalc = moving.value.z * forward_basis.project_onto_normalized(ct.local_z().as_vec3());
+    let scalc = moving.value.x * strafe_basis.project_onto_normalized(ct.local_x().as_vec3());
 
-    let scalc = delta_secs
-        * moving.value.x
-        * LINEAR_SPEED
-        * strafe_basis.project_onto_normalized(ct.local_x().as_vec3());
-    //dbg!(vcalc);
+    linear_velocity.0 += (fcalc + scalc).normalize() * delta_secs * SPEED_SCALE;
     dbg!(linear_velocity.0);
-
-    linear_velocity.0 += fcalc + scalc;
 }
 
 fn move_player_camera(
