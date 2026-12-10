@@ -71,8 +71,7 @@ pub fn player_init() -> impl Scene {
         Transform::from_xyz(0.0, 0.5, 0.0)
         Friction::ZERO.with_combine_rule(CoefficientCombine::Min)
         Restitution::ZERO.with_combine_rule(CoefficientCombine::Min)
-        GravityScale(2.0)
-        LinearDamping(6.7)
+        Mass(100.)
         Visibility
         Children[
             Camera3d
@@ -180,15 +179,16 @@ fn player_move(
     let forward_basis = cgt.forward();
     let strafe_basis = cgt.right();
 
-    dbg!(ct.local_z().dot(Vec3::new(cc.yaw, 0., cc.yaw)));
-
     let mut linear_velocity = player.into_inner();
-    let cam_basis = Vec3::new(cc.yaw, cc.pitch, cc.roll);
+    let cam_basis = Quat::from_rotation_y(ct.rotation.y);
 
-    let fcalc = moving.value.z * forward_basis.project_onto(ct.local_z().as_vec3());
+    let fcalc =
+        moving.value.z * forward_basis.project_onto(ct.local_z().as_vec3() * cc.pitch.cos());
     let scalc = moving.value.x * strafe_basis.project_onto(ct.local_x().as_vec3());
-    dbg!(cc.yaw, ct.rotation.y);
+    //dbg!(ct.rotation.y);
 
     linear_velocity.0 += (fcalc + scalc).normalize() * delta_secs * SPEED_SCALE;
-    //dbg!(linear_velocity.0);
+    // Stop the controller from flying
+    linear_velocity.y = 0.0;
+    dbg!(linear_velocity.0);
 }
