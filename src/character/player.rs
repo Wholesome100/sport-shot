@@ -15,8 +15,13 @@ struct PlayerChar;
 #[derive(Debug, Component, Deref, DerefMut, Clone)]
 struct CameraSensitivity(Vec2);
 
-#[derive(Component, Debug, Clone, Default)]
-struct PlayerCamera;
+/// Stores the YXZ controls for a given Camera
+#[derive(Debug, Component, Clone, Default)]
+struct CameraControls {
+    yaw: f32,
+    pitch: f32,
+    roll: f32,
+}
 
 impl Default for CameraSensitivity {
     fn default() -> Self {
@@ -77,7 +82,7 @@ pub fn player_init() -> impl Scene {
             })
             RenderLayers::layer(DEFAULT_RENDER_LAYER)
             CameraSensitivity
-            PlayerCamera
+            CameraControls
             WorldModelCamera
             --
             Camera3d
@@ -91,7 +96,7 @@ pub fn player_init() -> impl Scene {
             })
             RenderLayers::layer(VIEW_MODEL_RENDER_LAYER)
             CameraSensitivity
-            PlayerCamera
+            CameraControls
             Children[
                 Mesh3d(asset_value(Cuboid::new(0.1, 0.1, 0.5)))
                 MeshMaterial3d::<StandardMaterial>(asset_value(Color::from(tailwind::TEAL_200)))
@@ -121,20 +126,28 @@ fn player_rotate(
     moving: On<Fire<Rotate>>,
     // We can get the cameras by querying for entities that have a ChildOf
     // i.e. Camera Entities that are a child of some other entity
-    mut cameras: Query<(&mut Transform, &CameraSensitivity, &ChildOf), With<Camera>>,
+    mut cameras: Query<
+        (
+            &mut Transform,
+            &CameraSensitivity,
+            &mut CameraControls,
+            &ChildOf,
+        ),
+        With<Camera>,
+    >,
 ) {
-    for (mut ct, cs, _cp) in &mut cameras {
+    for (mut ct, cs, mut cc, _cp) in &mut cameras {
         let delta_yaw = cs.x * moving.value.x;
         let delta_pitch = cs.y * moving.value.y;
 
-        let (yaw, pitch, roll) = ct.rotation.to_euler(EulerRot::YXZ);
-        let yaw = yaw + delta_yaw;
+        (cc.yaw, cc.pitch, cc.roll) = ct.rotation.to_euler(EulerRot::YXZ);
+        cc.yaw = cc.yaw + delta_yaw;
 
         const PITCH_LIMIT: f32 = FRAC_PI_2 - 0.01;
-        let pitch = (pitch + delta_pitch).clamp(-PITCH_LIMIT, PITCH_LIMIT);
+        cc.pitch = (cc.pitch + delta_pitch).clamp(-PITCH_LIMIT, PITCH_LIMIT);
         //dbg!(&ct);
         // We can rotate the camera from this query
-        ct.rotation = Quat::from_euler(EulerRot::YXZ, yaw, pitch, roll);
+        ct.rotation = Quat::from_euler(EulerRot::YXZ, cc.yaw, cc.pitch, cc.roll);
     }
 }
 
@@ -142,7 +155,7 @@ fn player_move(
     moving: On<Fire<Move>>,
     player: Single<&mut LinearVelocity, With<PlayerChar>>,
     camera: Single<
-        (&mut Transform, &GlobalTransform, &ChildOf),
+        (&mut Transform, &GlobalTransform, &CameraControls, &ChildOf),
         (With<Camera>, Without<WorldModelCamera>),
     >,
     time: Res<Time>,
@@ -150,7 +163,7 @@ fn player_move(
     const SPEED_SCALE: f32 = 30.;
     let delta_secs = time.delta_secs();
 
-    let (ct, cgt, _cp) = camera.into_inner();
+    let (ct, cgt, cc, _cp) = camera.into_inner();
     let forward_basis = cgt.forward();
     let strafe_basis = cgt.right();
 
