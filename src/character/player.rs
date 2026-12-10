@@ -1,12 +1,8 @@
-use std::{
-    f32::consts::{FRAC_PI_2, PI},
-    ops::Neg,
-};
+use std::f32::consts::FRAC_PI_2;
 
 use avian3d::prelude::*;
 use bevy::{
-    camera::visibility::RenderLayers, color::palettes::tailwind,
-    input::mouse::AccumulatedMouseMotion, light::NotShadowCaster, prelude::*,
+    camera::visibility::RenderLayers, color::palettes::tailwind, light::NotShadowCaster, prelude::*,
 };
 
 use bevy_enhanced_input::prelude::*;
@@ -47,7 +43,6 @@ impl Plugin for PlayerPlugin {
         app.add_input_context::<PlayerChar>();
         app.add_observer(player_move);
         app.add_observer(player_rotate);
-        app.add_systems(Update, move_player_camera);
     }
 }
 
@@ -72,21 +67,20 @@ pub fn player_init() -> impl Scene {
         Restitution::ZERO.with_combine_rule(CoefficientCombine::Min)
         GravityScale(2.0)
         LinearDamping(6.7)
-        CameraSensitivity
         Visibility
         Children[
-            Camera{is_active: true}
-            PlayerCamera
-            WorldModelCamera
             Camera3d
+            Camera{is_active: true}
             Projection::from(PerspectiveProjection {
                 fov: 90.0_f32.to_radians(),
                 ..default()
             })
             RenderLayers::layer(DEFAULT_RENDER_LAYER)
+            CameraSensitivity
+            PlayerCamera
+            WorldModelCamera
             --
             Camera3d
-            PlayerCamera
             Camera {
                 order: 1,
                 ..default::<Camera>()
@@ -96,6 +90,8 @@ pub fn player_init() -> impl Scene {
                 ..default()
             })
             RenderLayers::layer(VIEW_MODEL_RENDER_LAYER)
+            CameraSensitivity
+            PlayerCamera
             Children[
                 Mesh3d(asset_value(Cuboid::new(0.1, 0.1, 0.5)))
                 MeshMaterial3d::<StandardMaterial>(asset_value(Color::from(tailwind::TEAL_200)))
@@ -113,7 +109,7 @@ pub fn player_init() -> impl Scene {
             ]
             --
             Action<Rotate>::new()
-            ~Negate::x()
+            ~Negate::all()
             Bindings[
                 Binding::mouse_motion()
             ]
@@ -125,27 +121,20 @@ fn player_rotate(
     moving: On<Fire<Rotate>>,
     // We can get the cameras by querying for entities that have a ChildOf
     // i.e. Camera Entities that are a child of some other entity
-    mut cameras: Query<(&mut Transform, &ChildOf), With<Camera>>,
-    // We can also pull Children component off the PlayerChar, and iterate through that
-    mut parent: Single<&Children, With<PlayerChar>>,
-    // NOTE: Queries can be used later but if they try to get something already queried like a transform, that is a panic!
-    // The query below will cause a panic becuase we already queried for transforms in the camera!
-    //trans_query: Query<&Transform>,
-    time: Res<Time>,
+    mut cameras: Query<(&mut Transform, &CameraSensitivity, &ChildOf), With<Camera>>,
 ) {
-    // Experimenting with pulling from Children list
-    // let child_list = parent.into_inner();
-    // dbg!(child_list);
-    // for child in child_list {
-    //     let child_transform = trans_query.get(child.entity());
-    //     dbg!(child_transform);
-    // }
+    for (mut ct, cs, _cp) in &mut cameras {
+        let delta_yaw = cs.x * moving.value.x;
+        let delta_pitch = cs.y * moving.value.y;
 
-    let delta_secs = time.delta_secs();
-    for (mut ct, cp) in &mut cameras {
+        let (yaw, pitch, roll) = ct.rotation.to_euler(EulerRot::YXZ);
+        let yaw = yaw + delta_yaw;
+
+        const PITCH_LIMIT: f32 = FRAC_PI_2 - 0.01;
+        let pitch = (pitch + delta_pitch).clamp(-PITCH_LIMIT, PITCH_LIMIT);
         //dbg!(&ct);
         // We can rotate the camera from this query
-        ct.rotate_y(delta_secs * moving.value[0]);
+        ct.rotation = Quat::from_euler(EulerRot::YXZ, yaw, pitch, roll);
     }
 }
 
@@ -172,26 +161,4 @@ fn player_move(
 
     linear_velocity.0 += (fcalc + scalc).normalize() * delta_secs * SPEED_SCALE;
     dbg!(linear_velocity.0);
-}
-
-fn move_player_camera(
-    accumulated_mouse_motion: Res<AccumulatedMouseMotion>,
-    player: Single<(&mut Transform, &CameraSensitivity), With<PlayerCamera>>,
-) {
-    let (mut transform, camera_sensitivity) = player.into_inner();
-
-    let delta = accumulated_mouse_motion.delta;
-
-    if delta != Vec2::ZERO {
-        let delta_yaw = -delta.x * camera_sensitivity.x;
-        let delta_pitch = -delta.y * camera_sensitivity.y;
-
-        let (yaw, pitch, roll) = transform.rotation.to_euler(EulerRot::YXZ);
-        let yaw = yaw + delta_yaw;
-
-        const PITCH_LIMIT: f32 = FRAC_PI_2 - 0.01;
-        let pitch = (pitch + delta_pitch).clamp(-PITCH_LIMIT, PITCH_LIMIT);
-
-        transform.rotation = Quat::from_euler(EulerRot::YXZ, yaw, pitch, roll);
-    }
 }
