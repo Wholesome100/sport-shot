@@ -16,7 +16,7 @@ struct PlayerChar;
 struct CameraSensitivity(Vec2);
 
 /// Stores the YXZ controls for a given Camera
-#[derive(Debug, Component, Clone, Default)]
+#[derive(Debug, Component, Default, Clone)]
 struct CameraControls {
     yaw: f32,
     pitch: f32,
@@ -46,6 +46,7 @@ pub struct PlayerPlugin;
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.add_input_context::<PlayerChar>();
+        app.add_systems(Startup, init_camera_controls);
         app.add_observer(player_move);
         app.add_observer(player_rotate);
     }
@@ -122,6 +123,18 @@ pub fn player_init() -> impl Scene {
     }
 }
 
+/// Initializes the camera controls based on the Camera rotation at startup.
+///
+/// This prevents issues within Avian with NaN or infinite values, as the Default
+/// trait initializes every struct value to 0.0
+fn init_camera_controls(
+    mut cameras: Query<(&Transform, &mut CameraControls, &ChildOf), With<Camera>>,
+) {
+    for (ct, mut cc, _cp) in &mut cameras {
+        (cc.yaw, cc.pitch, cc.roll) = ct.rotation.to_euler(EulerRot::YXZ);
+    }
+}
+
 fn player_rotate(
     moving: On<Fire<Rotate>>,
     // We can get the cameras by querying for entities that have a ChildOf
@@ -167,11 +180,15 @@ fn player_move(
     let forward_basis = cgt.forward();
     let strafe_basis = cgt.right();
 
-    let mut linear_velocity = player.into_inner();
+    dbg!(ct.local_z().dot(Vec3::new(cc.yaw, 0., cc.yaw)));
 
-    let fcalc = moving.value.z * forward_basis.project_onto_normalized(ct.local_z().as_vec3());
-    let scalc = moving.value.x * strafe_basis.project_onto_normalized(ct.local_x().as_vec3());
+    let mut linear_velocity = player.into_inner();
+    let cam_basis = Vec3::new(cc.yaw, cc.pitch, cc.roll);
+
+    let fcalc = moving.value.z * forward_basis.project_onto(ct.local_z().as_vec3());
+    let scalc = moving.value.x * strafe_basis.project_onto(ct.local_x().as_vec3());
+    dbg!(cc.yaw, ct.rotation.y);
 
     linear_velocity.0 += (fcalc + scalc).normalize() * delta_secs * SPEED_SCALE;
-    dbg!(linear_velocity.0);
+    //dbg!(linear_velocity.0);
 }
