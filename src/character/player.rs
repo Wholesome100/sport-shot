@@ -71,7 +71,7 @@ pub fn player_init() -> impl Scene {
         Transform::from_xyz(0.0, 0.5, 0.0)
         Friction::ZERO.with_combine_rule(CoefficientCombine::Min)
         Restitution::ZERO.with_combine_rule(CoefficientCombine::Min)
-        Mass(100.)
+        LinearDamping(6.7)
         Visibility
         Children[
             Camera3d
@@ -180,11 +180,10 @@ fn player_move(
     let strafe_basis = cgt.right();
 
     let mut linear_velocity = player.into_inner();
-    let cam_basis = Quat::from_rotation_y(ct.rotation.y);
+    let cam_basis = Transform::from_rotation(Quat::from_rotation_y(cc.yaw));
 
-    let fcalc =
-        moving.value.z * forward_basis.project_onto(ct.local_z().as_vec3() * cc.pitch.cos());
-    let scalc = moving.value.x * strafe_basis.project_onto(ct.local_x().as_vec3());
+    let fcalc = moving.value.z * forward_basis.project_onto(cam_basis.forward().as_vec3());
+    let scalc = moving.value.x * strafe_basis.project_onto(cam_basis.right().as_vec3());
     //dbg!(ct.rotation.y);
 
     linear_velocity.0 += (fcalc + scalc).normalize() * delta_secs * SPEED_SCALE;
