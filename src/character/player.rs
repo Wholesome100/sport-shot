@@ -1,0 +1,193 @@
+use std::f32::consts::FRAC_PI_2;
+
+use avian3d::prelude::*;
+use bevy::{
+    camera::visibility::RenderLayers, color::palettes::tailwind, light::NotShadowCaster, prelude::*,
+};
+
+use bevy_enhanced_input::prelude::*;
+
+//use bevy::camera_controller::free_camera::FreeCamera;
+
+#[derive(Component, Default, Clone)]
+struct PlayerChar;
+
+#[derive(Debug, Component, Deref, DerefMut, Clone)]
+struct CameraSensitivity(Vec2);
+
+/// Stores the YXZ controls for a given Camera
+#[derive(Debug, Component, Default, Clone)]
+struct CameraControls {
+    yaw: f32,
+    pitch: f32,
+    roll: f32,
+}
+
+impl Default for CameraSensitivity {
+    fn default() -> Self {
+        Self(Vec2::new(0.003, 0.002))
+    }
+}
+
+#[derive(Debug, Component, Default, Clone)]
+struct WorldModelCamera;
+
+/// Used implicitly by all entities without a `RenderLayers` component.
+/// Our world model camera and all objects other than the player are on this layer.
+/// The light source belongs to both layers.
+pub const DEFAULT_RENDER_LAYER: usize = 0;
+
+/// Used by the view model camera and the player's arm.
+/// The light source belongs to both layers.
+pub const VIEW_MODEL_RENDER_LAYER: usize = 1;
+
+pub struct PlayerPlugin;
+
+impl Plugin for PlayerPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_input_context::<PlayerChar>();
+        app.add_systems(Startup, init_camera_controls);
+        app.add_observer(player_move);
+        app.add_observer(player_rotate);
+    }
+}
+
+#[derive(InputAction)]
+#[action_output(Vec3)]
+struct Move;
+
+#[derive(InputAction)]
+#[action_output(Vec2)]
+struct Rotate;
+
+pub fn player_init() -> impl Scene {
+    const PLAYER_SHAPE: Capsule3d = Capsule3d::new(0.5, 1.0);
+    bsn! {
+        #PC
+        Mesh3d(asset_value(PLAYER_SHAPE))
+        RigidBody::Dynamic
+        Collider::from(PLAYER_SHAPE)
+        LockedAxes::ROTATION_LOCKED
+        Transform::from_xyz(0.0, 0.5, 0.0)
+        Friction::ZERO.with_combine_rule(CoefficientCombine::Min)
+        Restitution::ZERO.with_combine_rule(CoefficientCombine::Min)
+        LinearDamping(6.7)
+        Visibility
+        Children[
+            Camera3d
+            Camera{is_active: true}
+            Projection::from(PerspectiveProjection {
+                fov: 90.0_f32.to_radians(),
+                ..default()
+            })
+            RenderLayers::layer(DEFAULT_RENDER_LAYER)
+            CameraSensitivity
+            CameraControls
+            WorldModelCamera
+            --
+            Camera3d
+            Camera {
+                order: 1,
+                ..default::<Camera>()
+            }
+            Projection::from(PerspectiveProjection {
+                fov: 70.0_f32.to_radians(),
+                ..default()
+            })
+            RenderLayers::layer(VIEW_MODEL_RENDER_LAYER)
+            CameraSensitivity
+            CameraControls
+            Children[
+                Mesh3d(asset_value(Cuboid::new(0.1, 0.1, 0.5)))
+                MeshMaterial3d::<StandardMaterial>(asset_value(Color::from(tailwind::TEAL_200)))
+                Transform::from_xyz(0.2, -0.1, -0.25)
+                RenderLayers::layer(VIEW_MODEL_RENDER_LAYER)
+                NotShadowCaster
+            ]
+        ]
+        PlayerChar
+        Actions<PlayerChar> [
+            Action<Move>::new()
+            ~SwizzleAxis::XZY
+            Bindings[
+                {preset::cardinal::wasd_keys()}
+            ]
+            --
+            Action<Rotate>::new()
+            ~Negate::all()
+            Bindings[
+                Binding::mouse_motion()
+            ]
+        ]
+    }
+}
+
+/// Initializes the camera controls based on the Camera rotation at startup.
+///
+/// This prevents issues within Avian with NaN or infinite values, as the Default
+/// trait initializes every struct value to 0.0
+fn init_camera_controls(
+    mut cameras: Query<(&Transform, &mut CameraControls, &ChildOf), With<Camera>>,
+) {
+    for (ct, mut cc, _cp) in &mut cameras {
+        (cc.yaw, cc.pitch, cc.roll) = ct.rotation.to_euler(EulerRot::YXZ);
+    }
+}
+
+fn player_rotate(
+    moving: On<Fire<Rotate>>,
+    // We can get the cameras by querying for entities that have a ChildOf
+    // i.e. Camera Entities that are a child of some other entity
+    mut cameras: Query<
+        (
+            &mut Transform,
+            &CameraSensitivity,
+            &mut CameraControls,
+            &ChildOf,
+        ),
+        With<Camera>,
+    >,
+) {
+    for (mut ct, cs, mut cc, _cp) in &mut cameras {
+        let delta_yaw = cs.x * moving.value.x;
+        let delta_pitch = cs.y * moving.value.y;
+
+        (cc.yaw, cc.pitch, cc.roll) = ct.rotation.to_euler(EulerRot::YXZ);
+        cc.yaw = cc.yaw + delta_yaw;
+
+        const PITCH_LIMIT: f32 = FRAC_PI_2 - 0.01;
+        cc.pitch = (cc.pitch + delta_pitch).clamp(-PITCH_LIMIT, PITCH_LIMIT);
+        //dbg!(&ct);
+        // We can rotate the camera from this query
+        ct.rotation = Quat::from_euler(EulerRot::YXZ, cc.yaw, cc.pitch, cc.roll);
+    }
+}
+
+fn player_move(
+    moving: On<Fire<Move>>,
+    player: Single<&mut LinearVelocity, With<PlayerChar>>,
+    camera: Single<
+        (&mut Transform, &GlobalTransform, &CameraControls, &ChildOf),
+        (With<Camera>, Without<WorldModelCamera>),
+    >,
+    time: Res<Time>,
+) {
+    const SPEED_SCALE: f32 = 30.;
+    let delta_secs = time.delta_secs();
+
+    let (ct, cgt, cc, _cp) = camera.into_inner();
+    let forward_basis = cgt.forward();
+    let strafe_basis = cgt.right();
+
+    let mut linear_velocity = player.into_inner();
+    let cam_basis = Transform::from_rotation(Quat::from_rotation_y(cc.yaw));
+
+    let fcalc = moving.value.z * forward_basis.project_onto(cam_basis.forward().as_vec3());
+    let scalc = moving.value.x * strafe_basis.project_onto(cam_basis.right().as_vec3());
+    //dbg!(ct.rotation.y);
+
+    linear_velocity.0 += (fcalc + scalc).normalize() * delta_secs * SPEED_SCALE;
+    // Stop the controller from flying
+    linear_velocity.y = 0.0;
+    dbg!(linear_velocity.0);
+}
