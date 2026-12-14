@@ -65,13 +65,10 @@ pub fn player_init() -> impl Scene {
     bsn! {
         #PC
         Mesh3d(asset_value(PLAYER_SHAPE))
-        RigidBody::Dynamic
+        RigidBody::Kinematic
         Collider::from(PLAYER_SHAPE)
-        LockedAxes::ROTATION_LOCKED
         Transform::from_xyz(0.0, 0.5, 0.0)
-        Friction::ZERO.with_combine_rule(CoefficientCombine::Min)
-        Restitution::ZERO.with_combine_rule(CoefficientCombine::Min)
-        LinearDamping(6.7)
+        MaxLinearSpeed(2.0)
         Visibility
         Children[
             Camera3d
@@ -172,6 +169,7 @@ fn player_move(
     >,
     time: Res<Time>,
 ) {
+    /// The limiting value of the velocity calculation.
     const SPEED_SCALE: f32 = 30.;
     let delta_secs = time.delta_secs();
 
@@ -186,7 +184,7 @@ fn player_move(
     let scalc = moving.value.x * strafe_basis.project_onto(cam_basis.right().as_vec3());
     //dbg!(ct.rotation.y);
 
-    linear_velocity.0 += (fcalc + scalc).normalize() * delta_secs * SPEED_SCALE;
+    linear_velocity.0 += ((fcalc + scalc) * delta_secs).normalize() * SPEED_SCALE;
     // Stop the controller from flying
     linear_velocity.y = 0.0;
     dbg!(linear_velocity.0);
