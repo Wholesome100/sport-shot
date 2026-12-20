@@ -47,8 +47,8 @@ impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.add_input_context::<PlayerChar>();
         app.add_systems(Startup, init_camera_controls);
-        app.add_observer(player_move);
-        app.add_observer(player_rotate);
+        app.add_observer(move_player);
+        app.add_observer(rotate_player_cameras);
     }
 }
 
@@ -131,7 +131,7 @@ fn init_camera_controls(
     }
 }
 
-fn player_rotate(
+fn rotate_player_cameras(
     moving: On<Fire<Rotate>>,
     // We can get the cameras by querying for entities that have a ChildOf
     // i.e. Camera Entities that are a child of some other entity
@@ -160,7 +160,8 @@ fn player_rotate(
     }
 }
 
-fn player_move(
+// NOTE: I can use the Sleeping component in my dampening function
+fn move_player(
     moving: On<Fire<Move>>,
     player: Single<&mut LinearVelocity, With<PlayerChar>>,
     camera: Single<
@@ -173,7 +174,7 @@ fn player_move(
     const SPEED_SCALE: f32 = 30.;
     let delta_secs = time.delta_secs();
 
-    let (ct, cgt, cc, _cp) = camera.into_inner();
+    let (_ct, cgt, cc, _cp) = camera.into_inner();
     let forward_basis = cgt.forward();
     let strafe_basis = cgt.right();
 
