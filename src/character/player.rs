@@ -68,7 +68,7 @@ pub fn player_init() -> impl Scene {
         RigidBody::Kinematic
         Collider::from(PLAYER_SHAPE)
         Transform::from_xyz(0.0, 0.5, 0.0)
-        MaxLinearSpeed(2.0)
+        MaxLinearSpeed(15.)
         Visibility
         Children[
             Camera3d
@@ -171,7 +171,7 @@ fn move_player(
     time: Res<Time>,
 ) {
     /// The limiting value of the velocity calculation.
-    const SPEED_SCALE: f32 = 30.;
+    const SPEED_SCALE: f32 = 1.;
     let delta_secs = time.delta_secs();
 
     let (_ct, cgt, cc, _cp) = camera.into_inner();
