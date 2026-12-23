@@ -47,6 +47,7 @@ impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.add_input_context::<PlayerChar>();
         app.add_systems(Startup, init_camera_controls);
+        app.add_systems(FixedUpdate, (apply_gravity, apply_movement_damping).chain());
         app.add_observer(move_player);
         app.add_observer(rotate_player_cameras);
     }
@@ -189,4 +190,34 @@ fn move_player(
     // Stop the controller from flying
     linear_velocity.y = 0.0;
     dbg!(linear_velocity.0);
+}
+
+fn apply_gravity(time: Res<Time>, player: Single<&mut LinearVelocity, With<PlayerChar>>) {
+    const GRAVITY: Vec3 = Vec3::new(0.0, -9.81 * 2.0, 0.0);
+    const TERMINAL_VELOCITY: f32 = 50.0;
+    let delta_secs = time.delta_secs();
+    let mut linear_velocity = player.into_inner();
+
+    let gravity_direction = GRAVITY.normalize_or_zero();
+
+    let velocity_along_gravity = linear_velocity.dot(gravity_direction);
+    if velocity_along_gravity < TERMINAL_VELOCITY {
+        let new_velocity = linear_velocity.0 + GRAVITY * delta_secs;
+
+        let new_velocity_along_gravity = new_velocity.dot(gravity_direction);
+        if new_velocity_along_gravity < TERMINAL_VELOCITY {
+            linear_velocity.0 = new_velocity;
+        } else {
+            linear_velocity.0 = gravity_direction * TERMINAL_VELOCITY
+        }
+    }
+}
+
+fn apply_movement_damping(time: Res<Time>, player: Single<&mut LinearVelocity, With<PlayerChar>>) {
+    let delta_secs = time.delta_secs();
+    const DAMPING: f32 = 10.0;
+
+    let mut linear_velocity = player.into_inner();
+    linear_velocity.x *= 1.0 / (1.0 + delta_secs * DAMPING);
+    linear_velocity.z *= 1.0 / (1.0 + delta_secs * DAMPING);
 }
