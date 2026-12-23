@@ -1,16 +1,20 @@
-use std::f32::consts::FRAC_PI_2;
-
-use avian3d::prelude::*;
+use avian3d::{
+    math::{ToF32Precision as _, ToRealPrecision as _},
+    prelude::*,
+};
 use bevy::{
     camera::visibility::RenderLayers, color::palettes::tailwind, light::NotShadowCaster, prelude::*,
 };
-
 use bevy_enhanced_input::prelude::*;
+use std::collections::HashSet;
+use std::f32::consts::FRAC_PI_2;
 
 //use bevy::camera_controller::free_camera::FreeCamera;
 
 #[derive(Component, Default, Clone)]
-struct PlayerChar;
+struct CharacterController {
+    velocity: Vec3,
+}
 
 #[derive(Debug, Component, Deref, DerefMut, Clone)]
 struct CameraSensitivity(Vec2);
@@ -45,10 +49,19 @@ pub struct PlayerPlugin;
 
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
-        app.add_input_context::<PlayerChar>();
+        app.add_input_context::<CharacterController>();
         app.add_systems(Startup, init_camera_controls);
-        app.add_observer(player_move);
-        app.add_observer(player_rotate);
+        app.add_systems(
+            FixedUpdate,
+            (
+                apply_gravity,
+                apply_movement_damping,
+                perform_move_and_slide,
+            )
+                .chain(),
+        );
+        app.add_observer(move_player);
+        app.add_observer(rotate_player_cameras);
     }
 }
 
@@ -65,13 +78,10 @@ pub fn player_init() -> impl Scene {
     bsn! {
         #PC
         Mesh3d(asset_value(PLAYER_SHAPE))
-        RigidBody::Dynamic
+        RigidBody::Kinematic
         Collider::from(PLAYER_SHAPE)
-        LockedAxes::ROTATION_LOCKED
         Transform::from_xyz(0.0, 0.5, 0.0)
-        Friction::ZERO.with_combine_rule(CoefficientCombine::Min)
-        Restitution::ZERO.with_combine_rule(CoefficientCombine::Min)
-        LinearDamping(6.7)
+        MaxLinearSpeed(15.)
         Visibility
         Children[
             Camera3d
@@ -105,8 +115,8 @@ pub fn player_init() -> impl Scene {
                 NotShadowCaster
             ]
         ]
-        PlayerChar
-        Actions<PlayerChar> [
+        CharacterController
+        Actions<CharacterController> [
             Action<Move>::new()
             ~SwizzleAxis::XZY
             Bindings[
@@ -134,7 +144,7 @@ fn init_camera_controls(
     }
 }
 
-fn player_rotate(
+fn rotate_player_cameras(
     moving: On<Fire<Rotate>>,
     // We can get the cameras by querying for entities that have a ChildOf
     // i.e. Camera Entities that are a child of some other entity
@@ -153,7 +163,7 @@ fn player_rotate(
         let delta_pitch = cs.y * moving.value.y;
 
         (cc.yaw, cc.pitch, cc.roll) = ct.rotation.to_euler(EulerRot::YXZ);
-        cc.yaw = cc.yaw + delta_yaw;
+        cc.yaw += delta_yaw;
 
         const PITCH_LIMIT: f32 = FRAC_PI_2 - 0.01;
         cc.pitch = (cc.pitch + delta_pitch).clamp(-PITCH_LIMIT, PITCH_LIMIT);
@@ -163,31 +173,86 @@ fn player_rotate(
     }
 }
 
-fn player_move(
+fn move_player(
     moving: On<Fire<Move>>,
-    player: Single<&mut LinearVelocity, With<PlayerChar>>,
+    player: Single<&mut CharacterController>,
     camera: Single<
-        (&mut Transform, &GlobalTransform, &CameraControls, &ChildOf),
+        (&GlobalTransform, &CameraControls, &ChildOf),
         (With<Camera>, Without<WorldModelCamera>),
     >,
     time: Res<Time>,
 ) {
-    const SPEED_SCALE: f32 = 30.;
+    /// The limiting value of the velocity calculation.
+    const SPEED_SCALE: f32 = 10.;
     let delta_secs = time.delta_secs();
 
-    let (ct, cgt, cc, _cp) = camera.into_inner();
+    let (cgt, cc, _cp) = camera.into_inner();
     let forward_basis = cgt.forward();
     let strafe_basis = cgt.right();
 
-    let mut linear_velocity = player.into_inner();
+    let mut controller = player.into_inner();
     let cam_basis = Transform::from_rotation(Quat::from_rotation_y(cc.yaw));
 
     let fcalc = moving.value.z * forward_basis.project_onto(cam_basis.forward().as_vec3());
     let scalc = moving.value.x * strafe_basis.project_onto(cam_basis.right().as_vec3());
-    //dbg!(ct.rotation.y);
 
-    linear_velocity.0 += (fcalc + scalc).normalize() * delta_secs * SPEED_SCALE;
-    // Stop the controller from flying
-    linear_velocity.y = 0.0;
-    dbg!(linear_velocity.0);
+    controller.velocity.z = ((fcalc + scalc) * delta_secs).normalize().z * SPEED_SCALE;
+    controller.velocity.x = ((fcalc + scalc) * delta_secs).normalize().x * SPEED_SCALE;
+}
+
+fn perform_move_and_slide(
+    player: Single<(Entity, &Collider, &mut CharacterController, &mut Transform)>,
+    move_and_slide: MoveAndSlide,
+    time: Res<Time>,
+) {
+    let (entity, collider, mut controller, mut transform) = player.into_inner();
+    let velocity = controller.velocity;
+    let filter = SpatialQueryFilter::from_excluded_entities([entity]);
+    let mut collisions = HashSet::new();
+    let out = move_and_slide.move_and_slide(
+        collider,
+        transform.translation.real(),
+        transform.rotation,
+        velocity,
+        time.delta(),
+        &MoveAndSlideConfig::default(),
+        &filter,
+        |hit| {
+            collisions.insert(hit.entity);
+            MoveAndSlideHitResponse::Accept
+        },
+    );
+    transform.translation = out.position.f32();
+    controller.velocity = out.projected_velocity;
+    info!("Colliding with entities: {:?}", collisions);
+}
+
+fn apply_gravity(time: Res<Time>, player: Single<&mut CharacterController>) {
+    const GRAVITY: Vec3 = Vec3::new(0.0, -9.81 * 2.0, 0.0);
+    const TERMINAL_VELOCITY: f32 = 50.0;
+    let delta_secs = time.delta_secs();
+    let mut controller = player.into_inner();
+
+    let gravity_direction = GRAVITY.normalize_or_zero();
+
+    let velocity_along_gravity = controller.velocity.dot(gravity_direction);
+    if velocity_along_gravity < TERMINAL_VELOCITY {
+        let new_velocity = controller.velocity + GRAVITY * delta_secs;
+
+        let new_velocity_along_gravity = new_velocity.dot(gravity_direction);
+        if new_velocity_along_gravity < TERMINAL_VELOCITY {
+            controller.velocity = new_velocity;
+        } else {
+            controller.velocity = gravity_direction * TERMINAL_VELOCITY
+        }
+    }
+}
+
+fn apply_movement_damping(time: Res<Time>, player: Single<&mut CharacterController>) {
+    let delta_secs = time.delta_secs();
+    const DAMPING: f32 = 10.0;
+
+    let mut controller = player.into_inner();
+    controller.velocity.x *= 1.0 / (1.0 + delta_secs * DAMPING);
+    controller.velocity.z *= 1.0 / (1.0 + delta_secs * DAMPING);
 }
