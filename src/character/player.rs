@@ -196,7 +196,8 @@ fn move_player(
     let fcalc = moving.value.z * forward_basis.project_onto(cam_basis.forward().as_vec3());
     let scalc = moving.value.x * strafe_basis.project_onto(cam_basis.right().as_vec3());
 
-    controller.velocity = ((fcalc + scalc) * delta_secs).normalize() * SPEED_SCALE;
+    controller.velocity.z = ((fcalc + scalc) * delta_secs).normalize().z * SPEED_SCALE;
+    controller.velocity.x = ((fcalc + scalc) * delta_secs).normalize().x * SPEED_SCALE;
 }
 
 fn perform_move_and_slide(
