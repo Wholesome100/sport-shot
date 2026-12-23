@@ -163,7 +163,7 @@ fn rotate_player_cameras(
         let delta_pitch = cs.y * moving.value.y;
 
         (cc.yaw, cc.pitch, cc.roll) = ct.rotation.to_euler(EulerRot::YXZ);
-        cc.yaw = cc.yaw + delta_yaw;
+        cc.yaw += delta_yaw;
 
         const PITCH_LIMIT: f32 = FRAC_PI_2 - 0.01;
         cc.pitch = (cc.pitch + delta_pitch).clamp(-PITCH_LIMIT, PITCH_LIMIT);
