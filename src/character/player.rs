@@ -56,11 +56,11 @@ impl Plugin for PlayerPlugin {
             (
                 apply_gravity,
                 apply_movement_damping,
+                move_player,
                 perform_move_and_slide,
             )
                 .chain(),
         );
-        app.add_observer(move_player);
         app.add_observer(rotate_player_cameras);
     }
 }
@@ -173,8 +173,10 @@ fn rotate_player_cameras(
     }
 }
 
+/// Updates player velocity based on movement
 fn move_player(
-    moving: On<Fire<Move>>,
+    // BUG: When unpressed, the poll action results in NaN values, preventing the movement calculations from running
+    move_action: Single<&Action<Move>>,
     player: Single<&mut CharacterController>,
     camera: Single<
         (&GlobalTransform, &CameraControls, &ChildOf),
@@ -185,6 +187,7 @@ fn move_player(
     /// The limiting value of the velocity calculation.
     const SPEED_SCALE: f32 = 10.;
     let delta_secs = time.delta_secs();
+    let moving = move_action.into_inner();
 
     let (cgt, cc, _cp) = camera.into_inner();
     let forward_basis = cgt.forward();
@@ -193,11 +196,12 @@ fn move_player(
     let mut controller = player.into_inner();
     let cam_basis = Transform::from_rotation(Quat::from_rotation_y(cc.yaw));
 
-    let fcalc = moving.value.z * forward_basis.project_onto(cam_basis.forward().as_vec3());
-    let scalc = moving.value.x * strafe_basis.project_onto(cam_basis.right().as_vec3());
+    let fcalc = moving.z * forward_basis.project_onto(cam_basis.forward().as_vec3());
+    let scalc = moving.x * strafe_basis.project_onto(cam_basis.right().as_vec3());
 
     controller.velocity.z = ((fcalc + scalc) * delta_secs).normalize().z * SPEED_SCALE;
     controller.velocity.x = ((fcalc + scalc) * delta_secs).normalize().x * SPEED_SCALE;
+    dbg!(controller.velocity);
 }
 
 fn perform_move_and_slide(
@@ -224,7 +228,7 @@ fn perform_move_and_slide(
     );
     transform.translation = out.position.f32();
     controller.velocity = out.projected_velocity;
-    info!("Colliding with entities: {:?}", collisions);
+    //info!("Colliding with entities: {:?}", collisions);
 }
 
 fn apply_gravity(time: Res<Time>, player: Single<&mut CharacterController>) {
