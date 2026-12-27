@@ -1,18 +1,20 @@
-//! Laserlight is a First Person Shooter
+//! SportShot is a First Person Shooter
 //!
 //! It is going to be a very epic game
 //!
 //! I like pancakes
+
+mod character;
+mod targets;
+mod ui;
 
 use avian3d::prelude::*;
 use bevy::camera::visibility::RenderLayers;
 use bevy::{camera_controller::free_camera::FreeCameraPlugin, prelude::*};
 use bevy_enhanced_input::prelude::*;
 
-use crate::character::player::player_init as make_player;
-use crate::character::player::{DEFAULT_RENDER_LAYER, VIEW_MODEL_RENDER_LAYER};
-
-pub mod character;
+use character::player::player_init as make_player;
+use character::player::{DEFAULT_RENDER_LAYER, VIEW_MODEL_RENDER_LAYER};
 
 fn main() {
     App::new()

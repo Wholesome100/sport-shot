@@ -9,6 +9,8 @@ use bevy_enhanced_input::prelude::*;
 use std::collections::HashSet;
 use std::f32::consts::FRAC_PI_2;
 
+use crate::ui::fp_hud::init_fp_hud as make_fp_hud;
+
 //use bevy::camera_controller::free_camera::FreeCamera;
 
 #[derive(Component, Default, Clone)]
@@ -95,6 +97,7 @@ pub fn player_init() -> impl Scene {
             CameraControls
             WorldModelCamera
             --
+            @make_fp_hud()
             Camera3d
             Camera {
                 order: 1,
